@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""
-Threat Intelligence Flow, Web Search Version (CrewAI)
-
-Researches a threat actor on the open web and turns the findings into a red
-team threat profile. Nothing about the actor is hardcoded: you name the actor
-and the flow builds its own searches.
-
-Usage (no arguments, everything is exported):
-    export LLM_MODEL="anthropic/claude-sonnet-4-5"     # any CrewAI model string
-    export LLM_API_KEY="..."                           # or the provider's own key variable
-    export LLM_BASE_URL="https://my-proxy.example"     # optional, OpenAI-compatible endpoints only
-    export TAVILY_API_KEY="tvly-..."                   # web search and page extraction
-
-    export THREAT_ACTOR="APT29"
-
-    python threat_intel_flow_web.py
-
-    The profile is saved automatically as <actor>_threat_profile_web.md in the
-    current directory.
-
-Optional settings:
-    OUTPUT_PATH   where to save the profile instead of the default name
-    CONCURRENCY   search crews running at once (default 4)
-
-Requirements:
-    pip install crewai crewai-tools tavily-python
-"""
-
 import asyncio
 import os
 import re
