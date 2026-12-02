@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""
-Threat Intelligence Flow (CrewAI)
-
-Turns a set of threat intelligence reports into a red team threat profile
-for whichever threat actor those reports describe. Nothing about the actor
-is hardcoded: the actor is identified from the reports themselves.
-
-Usage (no arguments, everything is exported):
-    export LLM_MODEL="anthropic/claude-sonnet-4-5"     # any CrewAI model string
-    export LLM_API_KEY="..."                           # or the provider's own key variable
-    export LLM_BASE_URL="https://my-proxy.example"     # optional, OpenAI-compatible endpoints only
-
-    export FILE_PATH="/path/to/report1.pdf"
-    export FILE2_PATH="/path/to/report2.pdf"
-    export FILE3_PATH="/path/to/folder-of-reports"     # folders work too
-    ...                                                # FILE100_PATH and beyond
-
-    python threat_intel_flow.py
-
-    The profile is saved automatically as <actor>_threat_profile.md in the
-    current directory.
-
-Optional settings:
-    OUTPUT_PATH   where to save the profile instead of the default name
-    CONCURRENCY   reports summarized at once (default 4)
-    MAX_CHARS     character cap per report before truncation (default 400000)
-
-Requirements:
-    pip install crewai pypdf
-"""
-
 import asyncio
 import os
 import re
