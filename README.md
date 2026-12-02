@@ -6,7 +6,7 @@ Both workflows are built with CrewAI and support configurable LLM providers. Mod
 
 ## threat_intel_flow.py
 
-A CrewAI Flow that reads threat intelligence reports you supply and turns them into a threat profile for red team planning. You do not tell it who the threat actor is: it identifies the actor from the reports, including the different names vendors use for the same group. It summarizes each report separately, then builds the actor's background, extracts the technical observations, maps them to MITRE ATT&CK, and writes a six-section report covering the executive summary, background, capabilities, tools and malware, TTP mapping, and emulation guidance. The report is printed to the terminal and saved as `<actor>_threat_profile.md`.
+Processes supplied threat intelligence reports to develop a consolidated threat profile for red team planning. The threat actor is identified directly from the reports, including the reconciliation of aliases used by different security vendors. Each report is independently summarized before the findings are consolidated into an analysis covering the actor's background, technical capabilities, tools and malware, and observed TTPs. The extracted behaviors are mapped to MITRE ATT&CK and compiled into a six-section report covering the executive summary, background, capabilities, tools and malware, ATT&CK mapping, and adversary emulation guidance. The report is printed to the terminal and saved as `<actor>_threat_profile.md`.
 
 ### Setup
 
@@ -55,7 +55,7 @@ python threat_intel_flow.py
 
 ## threat_intel_flow_web.py
 
-A CrewAI Flow that researches a threat actor on the web with Tavily instead of reading local reports. You supply only the actor's name. It runs four searches in parallel (actor overview, vendor reporting, MITRE ATT&CK, and tools and malware), pulls the full content of the most relevant pages, and passes the findings through the same analysis crew to produce the same threat profile, with an added section listing the source URLs. The report is printed to the terminal and saved as `<actor>_threat_profile_web.md`.
+Conducts threat intelligence research using Tavily, requiring only the name of the threat actor being investigated. Four parallel research tasks cover actor background, security vendor reporting, MITRE ATT&CK, and associated tools and malware. Relevant sources are extracted and their findings consolidated into the same analysis pipeline used for local intelligence processing. The resulting threat profile includes the six core sections, along with a list of source URLs for further investigation and validation. The report is printed to the terminal and saved as `<actor>_threat_profile_web.md`.
 
 ### Setup
 
