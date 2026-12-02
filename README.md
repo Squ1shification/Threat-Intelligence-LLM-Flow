@@ -1,111 +1,245 @@
-# Threat Intelligence Flows
+# Threat Intelligence LLM Flow
 
-Two CrewAI flows that build a red team threat profile for any threat actor, using any LLM. Nothing about the actor, the model, or the file locations is hardcoded. Everything is supplied through exported environment variables, the scripts take no arguments, and the report is saved automatically.
+An automated threat intelligence pipeline for developing detailed red team threat profiles from local intelligence reports or web-based research. It identifies threat actors, reconciles vendor-specific aliases, analyzes their operational history and capabilities, extracts adversary tactics, techniques, and procedures (TTPs), and maps observed activity to MITRE ATT&CK.
 
-## threat_intel_flow.py
+The resulting reports provide a structured intelligence foundation for red team operations, threat-informed assessments, and adversary emulation exercises.
 
-A CrewAI Flow that reads threat intelligence reports you supply and turns them into a threat profile for red team planning. You do not tell it who the threat actor is: it identifies the actor from the reports, including the different names vendors use for the same group. It summarizes each report separately, then builds the actor's background, extracts the technical observations, maps them to MITRE ATT&CK, and writes a six-section report covering the executive summary, background, capabilities, tools and malware, TTP mapping, and emulation guidance. The report is printed to the terminal and saved as `<actor>_threat_profile.md`.
+Built with CrewAI, the workflows support configurable LLM providers and are designed to operate without hardcoded assumptions about threat actors, models, input sources, or output locations. Configuration is handled entirely through environment variables, and reports are generated and saved automatically.
 
-### Setup
+## Workflows
+
+The project includes two complementary workflows, each designed for a different intelligence collection approach.
+
+### 1. `threat_intel_flow.py`
+
+Processes threat intelligence reports supplied as PDF, TXT, or Markdown files and develops a consolidated threat profile from their contents.
+
+The workflow does not require a predefined threat actor. It analyzes the supplied reports, identifies the adversary, and reconciles aliases used by different security vendors to establish a consolidated profile.
+
+Each report is independently summarized before the findings are passed to a multi-agent analysis pipeline. The resulting intelligence is organized into six sections:
+
+1. **Executive Summary:** Overview of the threat actor, its objectives, and operational significance.
+2. **Background:** Attribution, aliases, history, motivations, and known targeting patterns.
+3. **Capabilities:** Operational sophistication, access methods, infrastructure, and demonstrated capabilities.
+4. **Tools and Malware:** Custom tooling, publicly available utilities, malware families, and supporting infrastructure.
+5. **MITRE ATT&CK Mapping:** Identified adversary techniques and their corresponding ATT&CK classifications.
+6. **Adversary Emulation Guidance:** Actionable recommendations for reproducing observed adversary behavior in authorized red team environments.
+
+The report is printed to the terminal and saved as `<actor>_threat_profile.md` by default.
+
+#### Installation
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install crewai pypdf
 
-# The model to use, as a CrewAI model string
+pip install crewai pypdf
+```
+
+#### Configuration
+
+Configure the LLM provider and credentials through environment variables.
+
+```bash
+# CrewAI model identifier
 export LLM_MODEL="anthropic/claude-sonnet-4-5"
 export LLM_API_KEY="sk-..."
+```
 
-# Only for an OpenAI-compatible endpoint (LiteLLM proxy, OpenRouter, vLLM, Ollama).
-# With this set, write the model name exactly as the endpoint lists it.
+For OpenAI-compatible endpoints such as LiteLLM proxies, OpenRouter, vLLM, or Ollama:
+
+```bash
 export LLM_BASE_URL="https://your-proxy.example.com"
 ```
 
-### Usage
+When using a custom endpoint, specify the model identifier exactly as it is exposed by that endpoint.
+
+#### Input Sources
+
+Supply intelligence reports using numbered environment variables. Each variable can reference an individual report or a directory containing multiple reports.
 
 ```bash
-# One variable per report. Continue the numbering as far as needed (FILE100_PATH and beyond).
+# Individual reports
 export FILE_PATH="/path/to/report1.pdf"
 export FILE2_PATH="/path/to/report2.pdf"
 export FILE3_PATH="/path/to/report3.pdf"
 
-# A variable can also point to a folder. Every PDF, TXT, and MD file inside it is used.
-export FILE4_PATH="/path/to/folder-of-reports"
+# Directory containing intelligence reports
+export FILE4_PATH="/path/to/reports"
+```
 
-# Optional
-export OUTPUT_PATH="profile.md"    # default: <actor>_threat_profile.md
-export CONCURRENCY=4               # reports summarized at the same time
-export MAX_CHARS=400000            # character cap per report before truncation
+Directories are recursively expanded, and supported files are collected automatically. Accepted formats are PDF, TXT, and Markdown.
 
+Additional reports can be supplied using `FILE5_PATH`, `FILE6_PATH`, and so on, without a predefined upper limit.
+
+#### Optional Configuration
+
+```bash
+# Custom report destination
+export OUTPUT_PATH="profile.md"
+
+# Maximum number of reports processed concurrently
+export CONCURRENCY=4
+
+# Maximum characters processed per report before truncation
+export MAX_CHARS=400000
+```
+
+#### Execution
+
+```bash
 python threat_intel_flow.py
 ```
 
-### How it works
+No command-line arguments are required. The workflow discovers its inputs, processes the reports, and generates the resulting threat profile automatically.
 
-| Phase | Method | What happens |
-| --- | --- | --- |
-| 1 | `discover_reports` | The script collects every `FILEn_PATH` variable, expands folders, drops duplicates, and keeps the PDF, TXT, and MD files. No LLM is involved in this phase. |
-| 2 | `summarize_reports` | One crew per report runs in parallel, up to the `CONCURRENCY` limit. Each has a Threat Intelligence Researcher agent that reads the file with the custom `ReportReaderTool` and summarizes the adversary and its TTPs. Memory is off, so every report gets a fresh context. |
-| 3 | `analyze_and_report` | A crew of four agents runs in sequence on the combined summaries: the Attribution Analyst identifies the actor and builds its background, the Extractor lists technical observations, the Mapper maps them to MITRE ATT&CK, and the Writer compiles the report. |
+#### Processing Pipeline
 
-### Limitations
+| Phase | Method               | Description                                                                                                                                                                                                                                                  |
+| ----- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | `discover_reports`   | Collects all configured `FILEn_PATH` variables, recursively expands directories, removes duplicate files, and filters supported formats. No LLM processing occurs during discovery.                                                                          |
+| 2     | `summarize_reports`  | Creates an independent research crew for each report. A Threat Intelligence Researcher uses the custom `ReportReaderTool` to extract and summarize the adversary's background and TTPs. Reports are processed concurrently, subject to the configured limit. |
+| 3     | `analyze_and_report` | Passes the combined intelligence to four specialized agents operating sequentially: Attribution Analyst, Technical Extractor, ATT&CK Mapper, and Report Writer.                                                                                              |
 
-- Supply reports about one threat actor per run. If they cover several, the actor with the most coverage becomes the subject.
-- Scanned PDFs with no text layer cannot be read. Run OCR on them first.
-- Reports longer than `MAX_CHARS` are truncated, and a model with a small context window may fail on long reports below that cap.
-- A `FILEn_PATH` left over from an earlier run in the same terminal is included again. Use `unset` or open a new terminal when switching actors.
-- ATT&CK technique IDs come from the model. Uncertain ones are marked "(verify)", but check all of them against https://attack.mitre.org.
-- Output quality depends on the model. It needs to support tool calling.
+Each report is processed with a fresh agent context, with CrewAI memory disabled to prevent information from one report carrying over into another report's analysis.
 
 ---
 
-## threat_intel_flow_web.py
+### 2. `threat_intel_flow_web.py`
 
-A CrewAI Flow that researches a threat actor on the web with Tavily instead of reading local reports. You supply only the actor's name. It runs four searches in parallel (actor overview, vendor reporting, MITRE ATT&CK, and tools and malware), pulls the full content of the most relevant pages, and passes the findings through the same analysis crew to produce the same threat profile, with an added section listing the source URLs. The report is printed to the terminal and saved as `<actor>_threat_profile_web.md`.
+Conducts threat intelligence research directly from the web using Tavily. Instead of supplying local reports, you provide a threat actor's name, and the workflow handles intelligence collection, extraction, analysis, and report generation.
 
-### Setup
+Research is divided into four parallel collection areas:
+
+- **Actor Overview:** Background, attribution, motivations, and operational history.
+- **Security Vendor Reporting:** Intelligence published by security vendors and research organizations.
+- **MITRE ATT&CK:** Documented techniques, procedures, and adversary behavior.
+- **Tools and Malware:** Associated malware families, offensive tooling, and operational infrastructure.
+
+Each research crew uses Tavily to search for relevant sources, extract the full content of the most relevant pages, summarize its findings, and record the URLs used.
+
+The collected intelligence is then passed through the same four-agent analysis pipeline used by the local workflow. The resulting report follows the same six-section structure, with an additional section documenting the source URLs.
+
+The report is printed to the terminal and saved as `<actor>_threat_profile_web.md` by default.
+
+#### Installation
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install crewai crewai-tools tavily-python
 
-# The model to use, as a CrewAI model string
+pip install crewai crewai-tools tavily-python
+```
+
+#### Configuration
+
+Configure the LLM provider and credentials:
+
+```bash
 export LLM_MODEL="anthropic/claude-sonnet-4-5"
 export LLM_API_KEY="sk-..."
+```
 
-# Only for an OpenAI-compatible endpoint (LiteLLM proxy, OpenRouter, vLLM, Ollama).
-# With this set, write the model name exactly as the endpoint lists it.
+For OpenAI-compatible endpoints:
+
+```bash
 export LLM_BASE_URL="https://your-proxy.example.com"
+```
 
-# Web search and page extraction, from https://tavily.com
+Configure Tavily for web search and content extraction. API credentials are available at [https://tavily.com](https://tavily.com).
+
+```bash
 export TAVILY_API_KEY="tvly-..."
 ```
 
-### Usage
+#### Research Target
+
+Specify the threat actor to investigate:
 
 ```bash
 export THREAT_ACTOR="Scattered Spider"
+```
 
-# Optional
-export OUTPUT_PATH="profile.md"    # default: <actor>_threat_profile_web.md
-export CONCURRENCY=4               # search crews running at the same time
+#### Optional Configuration
 
+```bash
+# Custom report destination
+export OUTPUT_PATH="profile.md"
+
+# Maximum number of research crews running concurrently
+export CONCURRENCY=4
+```
+
+#### Execution
+
+```bash
 python threat_intel_flow_web.py
 ```
 
-### How it works
+The workflow automatically performs the research and generates the threat profile. No command-line arguments are required.
 
-| Phase | Method | What happens |
-| --- | --- | --- |
-| 1 | `search_web_parallel` | One crew per topic in `SEARCH_TOPICS` runs in parallel, with the actor's name filled into each query. Each has a Threat Intelligence Researcher agent with `TavilySearchTool` and `TavilyExtractorTool`. It runs the search, extracts the full content of the 2 to 3 most relevant URLs, summarizes the findings, and records the URLs it used. Memory is off, so every topic gets a fresh context. |
-| 2 | `analyze_and_report` | A crew of four agents runs in sequence on the combined research: the Attribution Analyst builds the actor's background, the Extractor lists technical observations, the Mapper maps them to MITRE ATT&CK, and the Writer compiles the report. |
+#### Processing Pipeline
 
-### Limitations
+| Phase | Method                | Description                                                                                                                                                                                                                                                                         |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `search_web_parallel` | Creates four independent research crews based on the configured search topics. Each crew uses `TavilySearchTool` and `TavilyExtractorTool` to locate relevant intelligence, extract the content of the two to three most relevant URLs, summarize findings, and record source URLs. |
+| 2     | `analyze_and_report`  | Consolidates the collected research and passes it through four specialized agents: Attribution Analyst, Technical Extractor, ATT&CK Mapper, and Report Writer.                                                                                                                      |
 
-- Results depend on what the searches return on the day, so two runs can produce different reports.
-- Research on obscure or newly named actors can be thin, and a source can be about a different actor with a similar name.
-- Source URLs are recorded by the model, so confirm key claims against the pages themselves.
-- ATT&CK technique IDs come from the model. Uncertain ones are marked "(verify)", but check all of them against https://attack.mitre.org.
-- Output quality depends on the model. It needs to support tool calling.
+Research crews operate independently with CrewAI memory disabled, preventing unrelated search topics from sharing agent context.
+
+
+
+### Agent Responsibilities
+
+| Agent               | Responsibility                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Attribution Analyst | Identifies the threat actor, reconciles aliases, and establishes its background and operational history.                   |
+| Technical Extractor | Extracts technical observations, tooling, malware, infrastructure, and adversary behavior from the collected intelligence. |
+| ATT&CK Mapper       | Maps documented adversary behavior to the corresponding MITRE ATT&CK techniques and identifiers.                           |
+| Report Writer       | Consolidates the analysis into a structured threat profile with actionable adversary emulation guidance.                   |
+
+## Configuration Reference
+
+All configuration is supplied through exported environment variables. Neither workflow requires command-line arguments or hardcoded configuration values.
+
+| Variable         | Workflow | Required | Description                                          |
+| ---------------- | -------- | -------- | ---------------------------------------------------- |
+| `LLM_MODEL`      | Both     | Yes      | CrewAI model identifier.                             |
+| `LLM_API_KEY`    | Both     | Yes      | API key for the selected LLM provider.               |
+| `LLM_BASE_URL`   | Both     | No       | Custom OpenAI-compatible API endpoint.               |
+| `OUTPUT_PATH`    | Both     | No       | Custom destination for the generated report.         |
+| `CONCURRENCY`    | Both     | No       | Maximum number of parallel report or research tasks. |
+| `FILE_PATH`      | Local    | Yes      | First intelligence report or directory.              |
+| `FILEn_PATH`     | Local    | No       | Additional intelligence reports or directories.      |
+| `MAX_CHARS`      | Local    | No       | Maximum number of characters processed per report.   |
+| `THREAT_ACTOR`   | Web      | Yes      | Threat actor selected for web-based research.        |
+| `TAVILY_API_KEY` | Web      | Yes      | Tavily API key for intelligence collection.          |
+
+## Limitations and Considerations
+
+**Local Intelligence Analysis**
+
+- Supply reports covering one primary threat actor per execution. If reports cover multiple actors, the actor receiving the most coverage becomes the subject of the profile.
+- Scanned PDFs without an extractable text layer are not supported directly. Apply OCR before processing.
+- Reports exceeding `MAX_CHARS` are truncated before analysis. Models with smaller context windows may encounter limitations even when reports are below this threshold.
+- Previously exported `FILEn_PATH` variables remain available in the current shell session and will be included in subsequent executions. Use `unset` or a fresh terminal session when switching threat actors.
+- ATT&CK technique identifiers are generated by the LLM. Uncertain mappings are marked `(verify)`, but all identifiers should be validated against the official [MITRE ATT&CK knowledge base](https://attack.mitre.org).
+
+**Web-Based Intelligence Collection**
+
+- Research quality depends on the availability and relevance of indexed sources. Results may differ between executions.
+- Obscure, newly identified, or inconsistently named threat actors may have limited available intelligence.
+- Threat actors with similar names or overlapping aliases can introduce attribution errors. Verify that collected sources refer to the intended adversary.
+- Source URLs are recorded by the model and should be checked against the original publications before relying on individual claims.
+- ATT&CK technique identifiers are generated by the LLM. Uncertain mappings are marked `(verify)` and should be validated against [MITRE ATT&CK](https://attack.mitre.org).
+
+**General**
+
+- Output quality depends on the selected model's reasoning and tool-calling capabilities.
+- Generated profiles are intelligence-analysis outputs, not independently verified attribution assessments. Validate important findings against primary sources before using them to develop or execute an emulation plan.
+
+## Intended Use
+
+These workflows are designed to support authorized security assessments, threat-informed red team operations, and adversary emulation.
+
+The generated intelligence can be used to inform engagement planning, identify relevant adversary behaviors, select appropriate TTPs for controlled testing, and develop emulation scenarios based on publicly documented threat activity.
