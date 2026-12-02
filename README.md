@@ -51,14 +51,7 @@ python threat_intel_flow.py
 | 2 | `summarize_reports` | One crew per report runs in parallel, up to the `CONCURRENCY` limit. Each has a Threat Intelligence Researcher agent that reads the file with the custom `ReportReaderTool` and summarizes the adversary and its TTPs. Memory is off, so every report gets a fresh context. |
 | 3 | `analyze_and_report` | A crew of four agents runs in sequence on the combined summaries: the Attribution Analyst identifies the actor and builds its background, the Extractor lists technical observations, the Mapper maps them to MITRE ATT&CK, and the Writer compiles the report. |
 
-### Limitations
-
-- Supply reports about one threat actor per run. If they cover several, the actor with the most coverage becomes the subject.
-- Scanned PDFs with no text layer cannot be read. Run OCR on them first.
-- Reports longer than `MAX_CHARS` are truncated, and a model with a small context window may fail on long reports below that cap.
-- A `FILEn_PATH` left over from an earlier run in the same terminal is included again. Use `unset` or open a new terminal when switching actors.
-- ATT&CK technique IDs come from the model. Uncertain ones are marked "(verify)", but check all of them against https://attack.mitre.org.
-- Output quality depends on the model. It needs to support tool calling.
+---
 
 ## threat_intel_flow_web.py
 
@@ -100,12 +93,4 @@ python threat_intel_flow_web.py
 | Phase | Method | What happens |
 | --- | --- | --- |
 | 1 | `search_web_parallel` | One crew per topic in `SEARCH_TOPICS` runs in parallel, with the actor's name filled into each query. Each has a Threat Intelligence Researcher agent with `TavilySearchTool` and `TavilyExtractorTool`. It runs the search, extracts the full content of the 2 to 3 most relevant URLs, summarizes the findings, and records the URLs it used. Memory is off, so every topic gets a fresh context. |
-| 2 | `analyze_and_report` | A crew of four agents runs in sequence on the combined research: the Attribution Analyst builds the actor's background, the Extractor lists technical observations, the Mapper maps them to MITRE ATT&CK, and the Writer compiles the report. |
-
-### Limitations
-
-- Results depend on what the searches return on the day, so two runs can produce different reports.
-- Research on obscure or newly named actors can be thin, and a source can be about a different actor with a similar name.
-- Source URLs are recorded by the model, so confirm key claims against the pages themselves.
-- ATT&CK technique IDs come from the model. Uncertain ones are marked "(verify)", but check all of them against https://attack.mitre.org.
-- Output quality depends on the model. It needs to support tool calling.
+| 2 | `analyze_and_report` | A crew of four agents runs in sequence on the combined research: the Attribution Analyst builds the actor's background, the Extractor lists technical observations, the Mapper maps them to MITRE ATT&CK, and the Writer compiles the report.
